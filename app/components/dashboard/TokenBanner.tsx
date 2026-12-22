@@ -12,7 +12,7 @@ export function TokenBanner({ state }: { state: FetchState<TokenStatus> }) {
 
   const message = !isValid
     ? "The Instagram access token is no longer valid, so the dashboard can't load new data. Generate a new one in Meta Business settings."
-    : `The Instagram access token expires ${daysLeft! <= 0 ? "today" : `in ${daysLeft} day${daysLeft === 1 ? "" : "s"}`} (${formatDate(expiresAt)}). Renew it in Meta Business settings before then to avoid a gap in data.`;
+    : `The dashboard's Instagram access expires ${daysLeft! <= 0 ? "today" : `in ${daysLeft} day${daysLeft === 1 ? "" : "s"}`} (${formatDate(expiresAt)}). Renew it in Meta Business settings before then to avoid a gap in data.`;
 
   return (
     <div className="notice-enter border-b border-rose-200 bg-negative-wash">

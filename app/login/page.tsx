@@ -9,6 +9,7 @@ export const metadata: Metadata = {
 const MESSAGES: Record<string, string> = {
   not_allowed: "That Google account doesn't have access to this dashboard. Ask the admin to add your email.",
   expired: "The sign-in took too long or was started in another tab. Please try again.",
+  session_ended: "Your session has ended. Please sign in again.",
   cancelled: "Sign-in was cancelled.",
   failed: "Google sign-in didn't complete. Please try again.",
   rate_limited: "Too many sign-in attempts. Wait a minute and try again.",

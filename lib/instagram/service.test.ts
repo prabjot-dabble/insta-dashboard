@@ -226,7 +226,8 @@ describe("toApiError / apiErrorStatus", () => {
       metaErrorCode: 190,
       isTokenError: true,
     });
-    assert.equal(apiErrorStatus(err), 401);
+    // Not 401: the page treats that as "signed out" and would bounce the user to /login.
+    assert.equal(apiErrorStatus(err), 502);
   });
 
   test("a GraphApiError with a non-190 code sets isTokenError: false", () => {

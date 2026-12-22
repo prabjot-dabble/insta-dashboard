@@ -9,6 +9,7 @@
 
 import {
   debugOwnToken,
+  type TokenDebugInfo,
   getActivityByFollowType,
   getActivityBySurface,
   getBusinessDiscovery,
@@ -21,6 +22,7 @@ import {
   type InstagramComment,
 } from "./endpoints.ts";
 import { instagramCache } from "./cache.ts";
+import { GraphApiError } from "./client.ts";
 import { chunkDateRangeForInsights, dateRangeToUnixWindow, validateDateRange, type DateRange } from "./dateRange.ts";
 import type { InstagramInsight, InstagramInsightsResponse, MetricValue } from "./types.ts";
 import type { ContentKpi } from "./kpis.ts";
@@ -452,29 +454,40 @@ export async function getCommentsSummary(posts: ContentKpi[], cacheKey: string, 
 
 export interface TokenStatus {
   isValid: boolean;
-  /** ISO date, or null if the token never expires. */
+  /** ISO date data stops loading (earlier of token and data-access expiry), or null if never. */
   expiresAt: string | null;
   daysLeft: number | null;
   dataAccessExpiresAt: string | null;
 }
 
+/** Meta has two deadlines: the token's own expiry and a separate data-access expiry. Data stops at
+ *  whichever comes first, so that is the one reported. 0 or missing means "never". */
+export function tokenStatusFrom(data: TokenDebugInfo["data"] | undefined, now = Date.now()): TokenStatus {
+  const toIso = (s: number | undefined) => (s && s > 0 ? new Date(s * 1000).toISOString() : null);
+  const deadlines = [data?.expires_at, data?.data_access_expires_at].filter((s): s is number => Boolean(s && s > 0));
+  const expiresAt = deadlines.length ? toIso(Math.min(...deadlines)) : null;
+  return {
+    isValid: Boolean(data?.is_valid),
+    expiresAt,
+    daysLeft: expiresAt ? Math.floor((Date.parse(expiresAt) - now) / (24 * HOUR_MS)) : null,
+    dataAccessExpiresAt: toIso(data?.data_access_expires_at),
+  };
+}
+
 export async function getTokenStatus(forceRefresh = false): Promise<TokenStatus> {
-  return instagramCache.wrap(
-    "token-status",
-    EXTRAS_CACHE_TTL_MS.token,
-    async () => {
-      const { data } = await debugOwnToken();
-      const toIso = (s: number | undefined) => (s && s > 0 ? new Date(s * 1000).toISOString() : null);
-      const expiresAt = toIso(data?.expires_at);
-      return {
-        isValid: Boolean(data?.is_valid),
-        expiresAt,
-        daysLeft: expiresAt ? Math.floor((Date.parse(expiresAt) - Date.now()) / (24 * HOUR_MS)) : null,
-        dataAccessExpiresAt: toIso(data?.data_access_expires_at),
-      };
-    },
-    forceRefresh
-  );
+  try {
+    return await instagramCache.wrap(
+      "token-status",
+      EXTRAS_CACHE_TTL_MS.token,
+      async () => tokenStatusFrom((await debugOwnToken()).data),
+      forceRefresh
+    );
+  } catch (err) {
+    // The token inspects itself, so a dead one is refused here too. That refusal IS the answer
+    // ("not valid"); treating it as a failure would hide the banner exactly when it's needed.
+    if (err instanceof GraphApiError && err.isTokenError) return tokenStatusFrom(undefined);
+    throw err;
+  }
 }
 
 export interface CompetitorsResponse {

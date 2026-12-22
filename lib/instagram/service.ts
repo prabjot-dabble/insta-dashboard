@@ -105,6 +105,10 @@ export function toApiError(err: unknown): ApiErrorShape {
 /** The HTTP status a route should respond with for a given error. */
 export function apiErrorStatus(err: unknown): number {
   if (err instanceof GraphApiError) {
+    // 401 from this app's own API means one thing only: the visitor isn't signed in (proxy.ts), and
+    // the page reacts by going to /login. Meta also answers 401 when ITS token is dead, so that must
+    // not be passed through, or an expired Meta token signs everyone out in a loop.
+    if (err.status === 401) return 502;
     return err.status >= 400 && err.status < 600 ? err.status : 502;
   }
   if (err instanceof InvalidDateRangeError) return 400;
