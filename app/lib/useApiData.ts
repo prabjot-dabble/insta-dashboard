@@ -62,7 +62,7 @@ export function useApiData<T>(url: string | null, refreshKey: number, onSettled?
         // Session expired or was revoked while the page was open: go back to sign-in rather than
         // showing every section as broken.
         if (response.status === 401) {
-          router.replace(`/login?error=expired&next=${encodeURIComponent(window.location.pathname)}`);
+          router.replace(`/login?error=session_ended&next=${encodeURIComponent(window.location.pathname)}`);
           return;
         }
         const body = (await response.json()) as ApiResult<T>;

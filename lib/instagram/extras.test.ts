@@ -8,6 +8,7 @@ import {
   dailySeries,
   groupBySurface,
   isQuestion,
+  getTokenStatus,
   parseCompetitorUsernames,
   peakHours,
   relabelGender,
@@ -15,6 +16,7 @@ import {
   summarizeComments,
   surfaceSplit,
   sumLists,
+  tokenStatusFrom,
 } from "./extras.ts";
 import { storyTapsFrom } from "./service.ts";
 import type { InstagramInsightsResponse } from "./types.ts";
@@ -183,5 +185,35 @@ describe("story taps", () => {
     const taps = storyTapsFrom(breakdownResponse("navigation", [["tap_forward", 5], ["tap_exit", 2]]));
     assert.deepEqual(taps, { forward: 5, back: 0, exit: 2, nextStory: 0 });
     assert.equal(storyTapsFrom(undefined), null);
+  });
+});
+
+describe("token status", () => {
+  const now = Date.parse("2026-12-01T00:00:00Z");
+  const inDays = (n: number) => now / 1000 + n * 86400;
+
+  test("reports whichever deadline comes first", () => {
+    assert.equal(tokenStatusFrom({ is_valid: true, expires_at: inDays(40), data_access_expires_at: inDays(10) }, now).daysLeft, 10);
+    assert.equal(tokenStatusFrom({ is_valid: true, expires_at: inDays(5), data_access_expires_at: inDays(10) }, now).daysLeft, 5);
+  });
+
+  test("0 means never expires", () => {
+    const status = tokenStatusFrom({ is_valid: true, expires_at: 0, data_access_expires_at: 0 }, now);
+    assert.equal(status.isValid, true);
+    assert.equal(status.daysLeft, null);
+  });
+
+  test("a token Meta refuses is reported as invalid, while other failures still throw", async (t) => {
+    const previous = process.env.META_ACCESS_TOKEN;
+    process.env.META_ACCESS_TOKEN = "test-token";
+    t.after(() => {
+      if (previous === undefined) delete process.env.META_ACCESS_TOKEN;
+      else process.env.META_ACCESS_TOKEN = previous;
+    });
+    const reply = (status: number, error: object) => async () => new Response(JSON.stringify({ error }), { status });
+    const mock = t.mock.method(globalThis, "fetch", reply(401, { message: "dead", type: "OAuthException", code: 190 }));
+    assert.equal((await getTokenStatus(true)).isValid, false);
+    mock.mock.mockImplementation(reply(400, { message: "other", type: "GraphMethodException", code: 100 }));
+    await assert.rejects(getTokenStatus(true));
   });
 });
